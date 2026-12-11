@@ -1,0 +1,44 @@
+name: paperpilot
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-paperpilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-paperpilot}
+      POSTGRES_DB: ${POSTGRES_DB:-paperpilot}
+    ports:
+      # Host port defaults to 5433 so it doesn't clash with a locally installed Postgres.
+      - "${DB_HOST_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    # Values are interpolated from the repo-root .env (optional) with the defaults shown.
+    environment:
+      # Inside the compose network the DB is reachable as `db:5432`, whatever the host port.
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-paperpilot}:${POSTGRES_PASSWORD:-paperpilot}@db:5432/${POSTGRES_DB:-paperpilot}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-small-en-v1.5}
+      CHUNK_MAX_TOKENS: ${CHUNK_MAX_TOKENS:-480}
+      CHUNK_OVERLAP_TOKENS: ${CHUNK_OVERLAP_TOKENS:-64}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-25}
+      CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:3000"]}
+      HF_HOME: /models
+    ports:
+      - "${API_HOST_PORT:-8000}:8000"
+    volumes:
+      # Cache the downloaded embedding model across container rebuilds.
+      - hf-cache:/models
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  hf-cache:
