@@ -1,0 +1,99 @@
+import re
+
+import pytest
+
+from app.embeddings.base import TokenSpan
+from app.ingest.chunker import TextChunk, chunk_pages
+from app.ingest.pdf import PageText
+
+
+def whitespace_tokens(text: str) -> list[TokenSpan]:
+    """Stand-in tokenizer: every run of non-whitespace is one token."""
+    return [(m.start(), m.end()) for m in re.finditer(r"\S+", text)]
+
+
+def char_tokens(text: str) -> list[TokenSpan]:
+    """Subword-like tokenizer: every non-space character is a token (no spaces between tokens)."""
+    return [(i, i + 1) for i, ch in enumerate(text) if not ch.isspace()]
+
+
+def chunk(pages: list[PageText], max_tokens: int, overlap: int) -> list[TextChunk]:
+    return chunk_pages(pages, tokenize=whitespace_tokens, max_tokens=max_tokens, overlap=overlap)
+
+
+def ten_tokens(n: int = 10) -> str:
+    return " ".join(f"t{i}" for i in range(n))
+
+
+def test_no_pages_gives_no_chunks():
+    assert chunk([], max_tokens=4, overlap=1) == []
+
+
+def test_blank_pages_give_no_chunks():
+    assert chunk([PageText(1, ""), PageText(2, "   \n ")], max_tokens=4, overlap=1) == []
+
+
+def test_short_page_is_one_chunk():
+    result = chunk([PageText(1, "Attention is all you need.")], max_tokens=10, overlap=2)
+    assert result == [
+        TextChunk(
+            index=0, text="Attention is all you need.", page_start=1, page_end=1, token_count=5
+        )
+    ]
+
+
+def test_sliding_window_with_overlap():
+    result = chunk([PageText(1, ten_tokens())], max_tokens=4, overlap=1)
+    assert [c.text for c in result] == ["t0 t1 t2 t3", "t3 t4 t5 t6", "t6 t7 t8 t9"]
+    assert [c.token_count for c in result] == [4, 4, 4]
+
+
+def test_last_window_may_be_shorter():
+    result = chunk([PageText(1, ten_tokens(9))], max_tokens=4, overlap=1)
+    assert [c.text for c in result] == ["t0 t1 t2 t3", "t3 t4 t5 t6", "t6 t7 t8"]
+    assert result[-1].token_count == 3
+
+
+def test_exact_fit_has_no_redundant_tail_chunk():
+    # A naive `range(0, n, step)` loop emits a second chunk "t3" that only repeats the overlap.
+    result = chunk([PageText(1, ten_tokens(4))], max_tokens=4, overlap=1)
+    assert [c.text for c in result] == ["t0 t1 t2 t3"]
+
+
+def test_indexes_are_sequential_from_zero():
+    result = chunk([PageText(1, ten_tokens(20))], max_tokens=5, overlap=2)
+    assert [c.index for c in result] == list(range(len(result)))
+
+
+def test_chunk_can_span_pages():
+    result = chunk([PageText(1, "a b c"), PageText(2, "d e f")], max_tokens=4, overlap=0)
+    assert result[0] == TextChunk(
+        index=0, text="a b c\n\nd", page_start=1, page_end=2, token_count=4
+    )
+    assert result[1] == TextChunk(index=1, text="e f", page_start=2, page_end=2, token_count=2)
+
+
+def test_empty_pages_are_skipped_but_page_numbers_are_kept():
+    pages = [PageText(1, "a b"), PageText(2, ""), PageText(3, "c d")]
+    result = chunk(pages, max_tokens=3, overlap=0)
+    assert [(c.text, c.page_start, c.page_end) for c in result] == [
+        ("a b\n\nc", 1, 3),
+        ("d", 3, 3),
+    ]
+
+
+def test_original_whitespace_is_preserved():
+    result = chunk([PageText(1, "line one\nline   two")], max_tokens=10, overlap=0)
+    assert result[0].text == "line one\nline   two"
+
+
+def test_text_is_sliced_from_source_not_rebuilt_from_tokens():
+    # With subword tokens, joining tokens with spaces would produce "a b c d".
+    result = chunk_pages([PageText(1, "abcdef")], tokenize=char_tokens, max_tokens=4, overlap=2)
+    assert [c.text for c in result] == ["abcd", "cdef"]
+
+
+@pytest.mark.parametrize(("max_tokens", "overlap"), [(0, 0), (4, 4), (4, 5), (4, -1)])
+def test_invalid_window_settings_are_rejected(max_tokens: int, overlap: int):
+    with pytest.raises(ValueError):
+        chunk([PageText(1, ten_tokens())], max_tokens=max_tokens, overlap=overlap)
