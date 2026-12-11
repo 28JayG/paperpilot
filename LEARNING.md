@@ -1,0 +1,81 @@
+# LEARNING.md
+
+A running log of what PaperPilot taught me: concepts, the trade-offs we chose, and my mistakes.
+
+---
+
+## Phase 1: Ingestion pipeline
+
+### Concepts (with the JS/TS mental model)
+
+| Python / RAG concept | Closest thing in my JS/TS world | Notes |
+|---|---|---|
+| `pyproject.toml` + `uv.lock` | `package.json` + `pnpm-lock.yaml` | `uv run x` ≈ `pnpm exec x`; `.venv` is a per-project interpreter + deps |
+| ruff / mypy `--strict` | eslint+prettier / `tsc --noEmit` with `strict` | mypy only checks; types are erased at runtime, as in TS |
+| pydantic models | zod schemas | but they *are* the classes, so no `z.infer` step |
+| pydantic-settings | a zod-validated `env.ts` (t3-env) | fails at startup, not on first use |
+| FastAPI route + type hints | Next.js route handler + zod parse | the signature *is* the validation and the OpenAPI doc (`/docs`) |
+| `Depends(...)` | tRPC `ctx` / per-request DI | override in tests with `app.dependency_overrides` ≈ `vi.mock` |
+| SQLAlchemy 2 ORM (`Mapped[...]`) | Drizzle schema-in-code | `Session` = unit of work: tracks changes, flushes on `commit()` |
+| Alembic | `prisma migrate` / `drizzle-kit` | migrations are Python with `upgrade()`/`downgrade()` |
+| `typing.Protocol` | a TS `interface` (structural) | classes never say `implements` |
+| `BackgroundTasks` | Next.js `after()` / Vercel `waitUntil` | runs after the response, same process, not durable |
+| `lifespan` | module-level setup / `instrumentation.ts` | load the model once, not per request |
+
+**Embeddings.** An embedding model maps text to a fixed-length vector (384 floats for bge-small).
+Texts with similar meaning land close together, and "close" is measured by the *angle* between vectors:
+cosine similarity. We L2-normalize every vector, so cosine similarity equals the dot product, and
+pgvector's `<=>` operator returns cosine *distance* = `1 - similarity`.
+
+**Asymmetric retrieval.** BGE was trained with queries prefixed by *"Represent this sentence for
+searching relevant passages: "* and passages left bare. A question and the passage answering it look
+different, and the prefix tells the model which side it's encoding.
+
+**Chunking.** We embed chunks, not whole papers. One vector per paper blurs every topic together, and
+the model only reads 512 tokens anyway. Overlap keeps a sentence that straddles a boundary intact in
+at least one chunk. Chunks are measured in *the model's* tokens (WordPiece), not words. "pgvector"
+is several tokens.
+
+**HNSW index.** HNSW is a layered "small-world" graph you greedily walk towards the query vector. It's
+approximate: very fast, with recall slightly below 100%. `m` (edges per node) and `ef_construction` (build-time
+search width) trade build time and memory for recall. `vector_cosine_ops` must match the operator we
+query with (`<=>`), or Postgres silently skips the index.
+
+**Full-text search column.** `tsv` is a `GENERATED ALWAYS ... STORED` `tsvector` (stemmed lexemes,
+stop words removed), with a GIN index. Postgres keeps it in sync, so no app code can forget to. Phase 2
+combines it with vector search.
+
+### Trade-offs we chose
+
+- **Chunk size 480 tokens, not the ~800 in the brief.** bge-small reads at most 512 tokens (510 plus
+  `[CLS]`/`[SEP]`). An 800-token chunk would have its last ~300 tokens silently ignored when
+  embedded, though they'd still be shown to the LLM. Retrieval would miss text the answer later cites.
+  `build_embedder` refuses a config that would truncate. To get 800-token chunks, swap in a
+  long-context model (e.g. `bge-m3`, 8k tokens, 1024-dim), which also needs a migration for the vector size.
+- **Chunks may span pages**, so we store `page_start`/`page_end` instead of a single page. Per-page
+  chunking is simpler but cuts paragraphs at page breaks and leaves tiny tail chunks.
+- **Sync SQLAlchemy + plain `def` endpoints.** FastAPI runs them in a threadpool. This is simpler than
+  async SQLAlchemy (no lazy-loading traps) and fine at this scale. Phase 2 streams with async where it matters.
+- **BackgroundTasks instead of a job queue.** It needs zero infrastructure, but work is lost if the
+  process dies. Mitigation: on startup, mark `pending`/`processing` papers as failed. The next step
+  would be a queue (arq/Celery ≈ BullMQ) plus storing the PDF in object storage for retries.
+- **PDF bytes aren't stored.** That keeps the deploy free of a persistent disk. The cost is that
+  re-processing needs a re-upload.
+- **Dedupe by SHA-256** of the bytes: a unique constraint, with a 409 on conflict. Retrying is allowed if
+  the earlier attempt failed.
+- **Embedding dim is fixed in the schema** (`vector(384)`). Swapping models is a migration plus a
+  re-embed, and `papers.embedding_model` records which model produced each paper's vectors.
+- **Validate by magic bytes (`%PDF-`)**, not the client's `Content-Type`, which the client controls.
+
+### My implementations (reviewed)
+
+- [ ] `chunk_pages` in `backend/app/ingest/chunker.py`. Spec: `backend/tests/test_chunker.py`
+- [ ] `cosine_similarity` in `backend/app/embeddings/similarity.py`. Spec: `backend/tests/test_similarity.py`
+
+### Mistakes I made
+
+_(filled in after review)_
+
+### Quiz
+
+_(after the phase)_
