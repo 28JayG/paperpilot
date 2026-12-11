@@ -44,4 +44,7 @@ def create_app(embedder_factory: EmbedderFactory = build_embedder) -> FastAPI:
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+# The Hugging Face hub logs every model-file request at INFO; keep only problems.
+for noisy in ("httpx", "httpx2", "huggingface_hub"):
+    logging.getLogger(noisy).setLevel(logging.WARNING)
 app = create_app()

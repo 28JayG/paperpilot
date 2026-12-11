@@ -12,7 +12,8 @@ COPY . .
 
 # ---- runtime stage: no uv, no build tooling ----
 FROM python:3.12-slim
-RUN useradd --create-home --uid 1000 app
+RUN useradd --create-home --uid 1000 app \
+ && mkdir /models && chown app:app /models
 WORKDIR /app
 COPY --from=build --chown=app:app /app /app
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
