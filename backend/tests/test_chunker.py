@@ -9,9 +9,34 @@ from app.ingest.chunker import (
     TextChunk,
     chunk_pages,
     join_pages,
+    page_at,
     window_starts,
 )
 from app.ingest.pdf import PageText
+
+TWO_PAGES = [PageStart(0, 1), PageStart(5, 3)]  # "a b\n\nc d": page 2 was blank
+THREE_PAGES = [PageStart(0, 1), PageStart(4, 2), PageStart(9, 4)]
+
+
+@pytest.mark.parametrize(
+    ("offset", "page_starts", "expected"),
+    [
+        (0, TWO_PAGES, 1),  # first character
+        (2, TWO_PAGES, 1),
+        (4, TWO_PAGES, 1),  # inside the separator: belongs to the page before
+        (5, TWO_PAGES, 3),  # exactly on a page start
+        (8, TWO_PAGES, 3),
+        (3, [PageStart(0, 7)], 7),  # single page keeps its own number
+        (2, THREE_PAGES, 1),
+        (4, THREE_PAGES, 2),
+        (6, THREE_PAGES, 2),  # between starts: the page you're in, not the next one
+        (8, THREE_PAGES, 2),
+        (9, THREE_PAGES, 4),
+        (12, THREE_PAGES, 4),  # past the last start
+    ],
+)
+def test_page_at(offset: int, page_starts: list[PageStart], expected: int):
+    assert page_at(offset, page_starts) == expected
 
 
 @pytest.mark.parametrize(

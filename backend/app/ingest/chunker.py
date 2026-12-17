@@ -1,5 +1,6 @@
 """Split extracted pages into overlapping, token-bounded chunks for embedding."""
 
+from bisect import bisect_right
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
@@ -81,6 +82,17 @@ def join_pages(pages: Sequence[PageText]) -> JoinedPages:
         document += page.text
 
     return JoinedPages(text=document, page_starts=page_starts)
+
+
+def page_at(offset: int, page_starts: Sequence[PageStart]) -> int:
+    """Page number of the page containing character `offset` of the joined text.
+
+    That is the `page` of the last PageStart whose offset is <= `offset`; a separator between
+    two pages belongs to the page before it. `page_starts` must be sorted by offset, non-empty,
+    and start at offset 0 (as join_pages returns it).
+    """
+    index = bisect_right(page_starts, offset, key=lambda ps: ps.offset) - 1
+    return page_starts[index].page
 
 
 def chunk_pages(
