@@ -70,11 +70,13 @@ combines it with vector search.
 ### My implementations (reviewed)
 
 - [ ] `chunk_pages` in `backend/app/ingest/chunker.py`. Spec: `backend/tests/test_chunker.py`
-- [ ] `cosine_similarity` in `backend/app/embeddings/similarity.py`. Spec: `backend/tests/test_similarity.py`
+- [x] `cosine_similarity` in `backend/app/embeddings/similarity.py`. Spec: `backend/tests/test_similarity.py`
 
 ### Mistakes I made
 
-_(filled in after review)_
+- **cosine_similarity (TS draft): no zero-vector check.** `[0, 0]` vs `[1, 1]` returned `0 / 0 = NaN` instead of throwing. NaN does not crash anything: it spreads into every later calculation and sorts unpredictably, so a bug shows up far from its cause. Rule: when dividing, ask "can the bottom be 0?" and decide on purpose.
+- **cosine_similarity (Python): JavaScript habits.** `if(...)` parentheses, `camelCase` names and single quotes all work, but they aren't Python style: write `if cond:`, `snake_case` and double quotes. `ruff format` fixes the formatting automatically. Imports go standard library first, sorted (`import math` before `from collections.abc ...`); `ruff check --fix` handles that.
+- **Deleted the docstring** while replacing the stub. A docstring is Python's JSDoc, and it was the function's contract (what it raises and when). Replace only the body.
 
 ### Quiz
 
