@@ -49,6 +49,40 @@ def window_starts(token_count: int, max_tokens: int, overlap: int) -> list[int]:
     return cuts
 
 
+@dataclass(frozen=True, slots=True)
+class PageStart:
+    offset: int  # index in the joined text where this page's text begins
+    page: int  # the page's own number (PageText.number), not its position in the list
+
+
+@dataclass(frozen=True, slots=True)
+class JoinedPages:
+    text: str
+    page_starts: list[PageStart]  # one per kept page, in order
+
+
+def join_pages(pages: Sequence[PageText]) -> JoinedPages:
+    """Join the non-blank pages into one text, recording where each page begins.
+
+    Pages whose text is empty or whitespace-only are skipped. PAGE_SEPARATOR goes only
+    between kept pages (never leading or trailing), and each PageStart.offset points at the
+    page's first character, not at the separator before it.
+    """
+    document = ""
+    page_starts: list[PageStart] = []
+
+    for page in pages:
+        if not page.text.strip():  # blank page: nothing to index
+            continue
+
+        if page_starts:  # only *between* kept pages
+            document += PAGE_SEPARATOR
+        page_starts.append(PageStart(offset=len(document), page=page.number))  # text goes here
+        document += page.text
+
+    return JoinedPages(text=document, page_starts=page_starts)
+
+
 def chunk_pages(
     pages: Sequence[PageText],
     *,

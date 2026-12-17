@@ -3,8 +3,55 @@ import re
 import pytest
 
 from app.embeddings.base import TokenSpan
-from app.ingest.chunker import TextChunk, chunk_pages, window_starts
+from app.ingest.chunker import (
+    JoinedPages,
+    PageStart,
+    TextChunk,
+    chunk_pages,
+    join_pages,
+    window_starts,
+)
 from app.ingest.pdf import PageText
+
+
+@pytest.mark.parametrize(
+    ("pages", "expected"),
+    [
+        pytest.param([], JoinedPages("", []), id="no-pages"),
+        pytest.param(
+            [PageText(1, "a b")],
+            JoinedPages("a b", [PageStart(0, 1)]),
+            id="one-page",
+        ),
+        pytest.param(
+            [PageText(1, "a b"), PageText(2, "c")],
+            JoinedPages("a b\n\nc", [PageStart(0, 1), PageStart(5, 2)]),
+            id="offset-points-at-text-not-separator",
+        ),
+        pytest.param(
+            [PageText(1, "a b"), PageText(2, "   "), PageText(3, "c d")],
+            JoinedPages("a b\n\nc d", [PageStart(0, 1), PageStart(5, 3)]),
+            id="blank-middle-page-skipped",
+        ),
+        pytest.param(
+            [PageText(1, ""), PageText(2, "x")],
+            JoinedPages("x", [PageStart(0, 2)]),
+            id="no-leading-separator",
+        ),
+        pytest.param(
+            [PageText(7, "a")],
+            JoinedPages("a", [PageStart(0, 7)]),
+            id="uses-page-number-not-position",
+        ),
+        pytest.param(
+            [PageText(1, "a"), PageText(2, "")],
+            JoinedPages("a", [PageStart(0, 1)]),
+            id="no-trailing-separator",
+        ),
+    ],
+)
+def test_join_pages(pages: list[PageText], expected: JoinedPages):
+    assert join_pages(pages) == expected
 
 
 @pytest.mark.parametrize(
