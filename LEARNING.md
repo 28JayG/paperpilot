@@ -77,6 +77,8 @@ combines it with vector search.
 - **cosine_similarity (TS draft): no zero-vector check.** `[0, 0]` vs `[1, 1]` returned `0 / 0 = NaN` instead of throwing. NaN does not crash anything: it spreads into every later calculation and sorts unpredictably, so a bug shows up far from its cause. Rule: when dividing, ask "can the bottom be 0?" and decide on purpose.
 - **cosine_similarity (Python): JavaScript habits.** `if(...)` parentheses, `camelCase` names and single quotes all work, but they aren't Python style: write `if cond:`, `snake_case` and double quotes. `ruff format` fixes the formatting automatically. Imports go standard library first, sorted (`import math` before `from collections.abc ...`); `ruff check --fix` handles that.
 - **Deleted the docstring** while replacing the stub. A docstring is Python's JSDoc, and it was the function's contract (what it raises and when). Replace only the body.
+- **window_starts (TS draft 1): stop condition checked the window's start, not its end.** `while (start < tokenCount - 1)` dropped the last token for `(5, 4, 0)`, gave a one-token document no chunks at all, and added a redundant tail window for `(20, 5, 2)`. 4 of 6 cases passed by coincidence. Fix: push first, then stop if `start + maxTokens >= tokenCount`, i.e. "does this window reach the last token?" Lesson: lost text is the worse failure. It is never embedded, so search can't find it, and nothing reports an error.
+- **camelCase again** (`cutIndex` in `window_starts`). Second time; ruff doesn't enable the naming rule, so this one has to be a habit.
 
 ### Quiz
 

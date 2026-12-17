@@ -22,6 +22,33 @@ class TextChunk:
     token_count: int
 
 
+def window_starts(token_count: int, max_tokens: int, overlap: int) -> list[int]:
+    """Start index of every sliding window over `token_count` tokens.
+
+    A window starting at `s` covers tokens `s` to `s + max_tokens - 1`. Each window starts
+    `max_tokens - overlap` after the previous one, and the last window is the first one that
+    contains the final token. Raises ValueError unless max_tokens >= 1 and
+    0 <= overlap < max_tokens.
+    """
+    if max_tokens <= 0:
+        raise ValueError("window too small")
+    if overlap < 0:
+        raise ValueError("negative overlap")
+    if overlap >= max_tokens:
+        raise ValueError("overlap cannot be greater than or equal max_tokens")
+
+    cut_index = 0
+    cuts: list[int] = []
+
+    while cut_index < token_count:
+        cuts.append(cut_index)
+        if cut_index + max_tokens >= token_count:
+            break
+        cut_index += max_tokens - overlap
+
+    return cuts
+
+
 def chunk_pages(
     pages: Sequence[PageText],
     *,

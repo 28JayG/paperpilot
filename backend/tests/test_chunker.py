@@ -3,8 +3,31 @@ import re
 import pytest
 
 from app.embeddings.base import TokenSpan
-from app.ingest.chunker import TextChunk, chunk_pages
+from app.ingest.chunker import TextChunk, chunk_pages, window_starts
 from app.ingest.pdf import PageText
+
+
+@pytest.mark.parametrize(
+    ("token_count", "max_tokens", "overlap", "expected"),
+    [
+        (10, 4, 1, [0, 3, 6]),
+        (9, 4, 1, [0, 3, 6]),  # last window is shorter
+        (4, 4, 1, [0]),  # exact fit: no redundant tail window
+        (3, 4, 1, [0]),
+        (1, 4, 1, [0]),  # a single token still gets a window
+        (0, 4, 1, []),
+        (5, 4, 0, [0, 4]),  # no overlap: the last token must not be dropped
+        (20, 5, 2, [0, 3, 6, 9, 12, 15]),
+    ],
+)
+def test_window_starts(token_count: int, max_tokens: int, overlap: int, expected: list[int]):
+    assert window_starts(token_count, max_tokens, overlap) == expected
+
+
+@pytest.mark.parametrize(("max_tokens", "overlap"), [(0, 0), (4, 4), (4, 5), (4, -1)])
+def test_window_starts_rejects_invalid_settings(max_tokens: int, overlap: int):
+    with pytest.raises(ValueError):
+        window_starts(10, max_tokens, overlap)
 
 
 def whitespace_tokens(text: str) -> list[TokenSpan]:
