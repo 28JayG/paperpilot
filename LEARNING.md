@@ -69,7 +69,7 @@ combines it with vector search.
 
 ### My implementations (reviewed)
 
-- [ ] `chunk_pages` in `backend/app/ingest/chunker.py`. Spec: `backend/tests/test_chunker.py`
+- [x] `chunk_pages` in `backend/app/ingest/chunker.py`. Spec: `backend/tests/test_chunker.py`
 - [x] `cosine_similarity` in `backend/app/embeddings/similarity.py`. Spec: `backend/tests/test_similarity.py`
 
 ### Mistakes I made
@@ -84,6 +84,8 @@ combines it with vector search.
 - **pageAt (TS draft 1): binary search found the wrong neighbour.** It returned the first page start `>=` the offset (the *next* boundary) instead of the last one `<=` it (the boundary already passed). Exact hits and offsets past the last start passed; every offset *between* two starts returned the following page. Fixed in draft 2 by remembering the last `<=` match while searching. Lesson: binary search is a classic home for off-by-one bugs; in Python use the standard library's `bisect` instead of hand-rolling it.
 - **camelCase a third time** (`atIndex` in `page_at`). Worth a deliberate check before every paste.
 - **Python negative indexes (learned in page_at).** `items[-1]` is the *last* item, not an error. If `bisect_right(...) - 1` ever came out as `-1` (an offset before the first page start, or an empty list), `page_starts[-1]` would silently return the *last* page instead of failing. JS would give `undefined`; Python gives a wrong answer that looks right. That's why the docstring pins down the precondition (non-empty, first offset is 0).
+- **chunk_pages (4 drafts).** (1) `text[a, b]` instead of `text[a:b]`: a comma makes a tuple, a colon makes a slice. (2) Treated `window_start + max_tokens` as the last token's index; it is the first token *after* the window (exclusive end), and the last window is usually shorter, so it ran off the end of the list. (3) `tokens[start:max_tokens]` used the length as the slice's end position; the end is `start + length`. It only worked for window 0 because start was 0. (4) `.pop()` returns *and removes* the last item: it handed back a tuple where an index was expected, and silently made `token_count` one too small. Read the last item with `[-1]`; don't mutate what you still need. Lesson: I handed over instructions before the problem was clear, and you couldn't write the logic. What unlocked it was tracing one window by hand ("the cat sat on the mat") and only then writing code. Do that first, every time.
+- **Not understanding the problem.** The key idea was that `tokenize` returns *positions* (spans) into the text, not the tokens themselves, so there are two coordinate systems (token numbers and character positions) and `spans` is the bridge between them.
 
 ### Quiz
 

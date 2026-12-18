@@ -115,4 +115,28 @@ def chunk_pages(
     - Raises ValueError unless max_tokens >= 1 and 0 <= overlap < max_tokens.
     - No tokens at all -> empty list.
     """
-    raise NotImplementedError("Your turn: implement chunk_pages (see LEARNING.md, Phase 1)")
+    joined_pages = join_pages(pages)
+
+    tokens = tokenize(joined_pages.text)
+
+    windows = window_starts(token_count=len(tokens), max_tokens=max_tokens, overlap=overlap)
+
+    text_chunks: list[TextChunk] = []
+
+    for position, window_start in enumerate(windows):
+        window_tokens = tokens[window_start : window_start + max_tokens]
+        window_end = window_tokens.copy().pop()
+        text = joined_pages.text[window_tokens[0][0] : window_end[1]]
+        page_start = page_at(window_tokens[0][0], joined_pages.page_starts)
+        page_end = page_at(window_end[1], joined_pages.page_starts)
+        text_chunks.append(
+            TextChunk(
+                index=position,
+                text=text,
+                page_start=page_start,
+                page_end=page_end,
+                token_count=len(window_tokens),
+            )
+        )
+
+    return text_chunks
