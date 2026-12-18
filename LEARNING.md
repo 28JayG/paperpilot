@@ -89,4 +89,8 @@ combines it with vector search.
 
 ### Quiz
 
-_(after the phase)_
+1. **Embeddings and cosine similarity** (weak, needs a retry). An embedding turns text into a *vector* (384 numbers), not "chunks of tokens". Cosine similarity compares the *direction* of two vectors (the angle), not a distance between tokens, and it ignores length because direction carries the meaning. **Score 1 = same meaning, 0 = unrelated (right angle)**; I said 0 meant "the same".
+2. **Why chunk** (mostly right). Right: one vector for a whole paper blurs every topic together. Missing: the model reads only ~512 tokens, so the rest of a long paper would be silently ignored; citations need page-level precision. The "computation cost" reason is weak: the total text embedded is the same either way.
+3. **Overlap** (good). Right on the boundary-sentence purpose, the infinite loop at `overlap == max_tokens`, and skipped tokens when negative. Sharper: the infinite loop is loud (it hangs), the skipped tokens are silent (no error, text just never searchable).
+4. **Inside chunk_pages** (partial). Right that `tokenize` returns `(start, end)` spans with an exclusive end. Missing: the two coordinate systems (token numbers vs character positions), with spans as the bridge between them; and why we slice the original text (it keeps the original spacing and newlines; joining subword tokens would not).
+5. **Choosing the numbers** (good). 480 because the model reads 512 tokens (510 usable after two special tokens), so an 800-token chunk has its last ~300 tokens ignored when embedded but still shown to the LLM. To compare settings: measure retrieval hit rate on a fixed question set (Phase 4 eval), and remember that changing the size means re-chunking and re-embedding every stored paper.
