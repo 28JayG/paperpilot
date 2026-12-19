@@ -5,6 +5,7 @@ description = "PaperPilot API: PDF ingestion, hybrid retrieval and cited answers
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.1",
+    "anthropic>=1.1",
     "fastapi>=0.167.0",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.10",

@@ -3,7 +3,7 @@
 import hashlib
 import re
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 
 from fpdf import FPDF
 from sqlalchemy.orm import Session
@@ -92,3 +92,22 @@ def add_chunks(session: Session, embeddings: Mapping[str, list[float]]) -> dict[
 def add_texts(session: Session, texts: Mapping[str, str]) -> dict[str, int]:
     """Chunks with chosen text (all share one arbitrary embedding)."""
     return _store(session, [(label, text, vec(a=1.0)) for label, text in texts.items()])
+
+
+class FakeLLM:
+    """Stand-in LLMProvider: streams canned pieces and remembers what it was asked."""
+
+    model_name = "fake-llm"
+
+    def __init__(
+        self, pieces: Sequence[str] = ("Hello", " world"), *, fail_with: Exception | None = None
+    ) -> None:
+        self.pieces = list(pieces)
+        self.fail_with = fail_with
+        self.calls: list[tuple[str, str]] = []
+
+    def stream(self, system: str, user: str) -> Iterator[str]:
+        self.calls.append((system, user))
+        if self.fail_with is not None:
+            raise self.fail_with
+        yield from self.pieces
