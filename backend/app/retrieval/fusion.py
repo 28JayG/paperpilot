@@ -21,4 +21,13 @@ def reciprocal_rank_fusion(
     Ids with equal scores keep the order in which they first appear when the rankings are read
     in order. Raises ValueError if `k` is negative. No rankings (or only empty ones) -> [].
     """
-    raise NotImplementedError("Your turn: implement reciprocal_rank_fusion (see LEARNING.md)")
+    if k < 0:
+        raise ValueError("k must not be negative")
+
+    scores: dict[int, float] = {}
+
+    for ranking in rankings:
+        for position, chunk_id in enumerate(ranking, start=1):
+            scores[chunk_id] = scores.get(chunk_id, 0.0) + 1 / (k + position)
+
+    return sorted(scores.items(), key=lambda item: item[1], reverse=True)
