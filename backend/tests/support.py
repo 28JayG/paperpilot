@@ -2,12 +2,14 @@
 
 import hashlib
 import re
-from collections.abc import Sequence
+import uuid
+from collections.abc import Mapping, Sequence
 
 from fpdf import FPDF
+from sqlalchemy.orm import Session
 
 from app.embeddings.base import TokenSpan
-from app.models import EMBEDDING_DIM
+from app.models import EMBEDDING_DIM, Chunk, Paper, PaperStatus
 
 
 class FakeEmbedder:
@@ -43,3 +45,50 @@ def make_pdf(pages: Sequence[str], *, title: str | None = None) -> bytes:
         if page_text:
             pdf.multi_cell(0, 6, page_text)
     return bytes(pdf.output())
+
+
+def vec(**axes: float) -> list[float]:
+    """A vector that is zero everywhere except the named axes, e.g. vec(a=1.0, b=0.5).
+
+    Axes are named a, b, c, d: positions 0..3 of the 384 numbers. Easy to reason about:
+    two vectors are similar when they share axes.
+    """
+    values = [0.0] * EMBEDDING_DIM
+    for name, value in axes.items():
+        values[ord(name) - ord("a")] = value
+    return values
+
+
+def _store(session: Session, rows: Sequence[tuple[str, str, list[float]]]) -> dict[str, int]:
+    """Store one ready paper with a chunk per (label, text, embedding); returns {label: id}."""
+    paper = Paper(
+        title="A paper",
+        filename="a.pdf",
+        sha256=uuid.uuid4().hex + uuid.uuid4().hex,
+        status=PaperStatus.READY,
+    )
+    chunks = {
+        label: Chunk(
+            chunk_index=i,
+            page_start=1,
+            page_end=1,
+            text=text,
+            token_count=1,
+            embedding=embedding,
+        )
+        for i, (label, text, embedding) in enumerate(rows)
+    }
+    paper.chunks = list(chunks.values())
+    session.add(paper)
+    session.commit()
+    return {label: chunk.id for label, chunk in chunks.items()}
+
+
+def add_chunks(session: Session, embeddings: Mapping[str, list[float]]) -> dict[str, int]:
+    """Chunks with chosen embeddings (their text is just their label)."""
+    return _store(session, [(label, label, emb) for label, emb in embeddings.items()])
+
+
+def add_texts(session: Session, texts: Mapping[str, str]) -> dict[str, int]:
+    """Chunks with chosen text (all share one arbitrary embedding)."""
+    return _store(session, [(label, text, vec(a=1.0)) for label, text in texts.items()])

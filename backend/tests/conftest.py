@@ -4,6 +4,7 @@ from collections.abc import Iterator
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
 
 DEFAULT_TEST_DB = "postgresql+psycopg://paperpilot:paperpilot@localhost:5433/paperpilot_test"
 
@@ -42,3 +43,12 @@ def db(migrated_test_db: str) -> Iterator[None]:
     with get_engine().begin() as conn:
         conn.execute(text("TRUNCATE papers, chunks RESTART IDENTITY CASCADE"))
     yield
+
+
+@pytest.fixture
+def session(db: None) -> Iterator[Session]:
+    """A database session on the emptied test tables."""
+    from app.db import get_session_factory
+
+    with get_session_factory()() as session:
+        yield session
