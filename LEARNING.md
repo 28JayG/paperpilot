@@ -122,6 +122,14 @@ combines it with vector search.
 4. **SSE + buffer** (retry passed). SSE = one-way stream, open response, real-time render. Buffer because a `[n]` citation can split across two streamed pieces, so citations are parsed once the full answer is assembled (also needed to build the final source list).
 5. **"Don't guess"** (correct). The no-answer rule lives in the system prompt (the "A") and the LLM follows it; `retrieve()` stays a pure ranking mechanism. Separation of concerns.
 
+### Phase 3: the Next.js frontend
+
+- **The SSE client can't be EventSource.** The browser's built-in `EventSource` only does GET, but `/ask` and `/summarize` are POST (the question/topic is in the body). So `lib/stream.ts` uses `fetch`, reads `response.body` as a `ReadableStream`, and parses the SSE frames by hand: accumulate decoded text in a buffer, split on the blank line (`\n\n`) between events, and read each event's `event:` and `data:` lines. Partial events stay in the buffer until the next chunk completes them — the mirror of the backend's "collect while streaming".
+- **Server vs client components.** The page shells (`page.tsx`, `layout.tsx`) are server components; the interactive parts (upload, status polling, the streaming chat) are `"use client"` islands. Data fetching lives in the client because it's inherently interactive (polling, streaming, user events).
+- **Status polling.** After an upload the paper is `pending`/`processing`; the library polls `GET /papers` every 2s and stops once nothing is busy — a plain `setInterval` gated on `isBusy(papers)`, no websockets needed.
+- **Accessibility.** The transcript is `role="log"` with `aria-live="polite"` so a screen reader announces streamed answers; citations are real `<button>`s with `aria-label`; the composer has a labelled textarea and Enter/Shift+Enter handling; a skip-to-content link and visible focus rings throughout.
+- **Why no EventSource reconnect logic.** EventSource auto-reconnects; our fetch reader doesn't. For a one-shot answer stream that's correct — a dropped connection should surface as an error, not silently restart and replay tokens.
+
 ### Quiz
 
 1. **Embeddings and cosine similarity** (weak, needs a retry). An embedding turns text into a *vector* (384 numbers), not "chunks of tokens". Cosine similarity compares the *direction* of two vectors (the angle), not a distance between tokens, and it ignores length because direction carries the meaning. **Score 1 = same meaning, 0 = unrelated (right angle)**; I said 0 meant "the same".
