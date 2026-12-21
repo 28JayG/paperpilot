@@ -97,6 +97,8 @@ combines it with vector search.
 - **Testing without a server.** `httpx.MockTransport` lets tests return canned NDJSON (and simulate a refused connection or a 404) with no network and no model, the same trick as injecting a fake client into `AnthropicProvider`.
 - **Defaults changed.** `LLM_PROVIDER` defaults to `ollama` and `LLM_MAX_TOKENS` dropped to 1024, so the whole app (local embeddings + local LLM) runs free out of the box. Switch to Claude later with `LLM_PROVIDER=anthropic` + a key.
 
+- **cited_source_numbers (Python, step 6).** Passed all 11 tests first try. Good use of `dict.fromkeys(...)` for order-preserving dedupe and the chained comparison `0 < x <= source_count`. Concept: citations `[n]` link a claim to source n; we number the chunks in the prompt, the model writes `[n]`, and this parser reads them back so the UI lists only the sources actually cited, in order, once each, dropping any number the model invented. By the time it runs the AI work is done: it is plain text processing over a finished string.
+
 ### Quiz
 
 1. **Embeddings and cosine similarity** (weak, needs a retry). An embedding turns text into a *vector* (384 numbers), not "chunks of tokens". Cosine similarity compares the *direction* of two vectors (the angle), not a distance between tokens, and it ignores length because direction carries the meaning. **Score 1 = same meaning, 0 = unrelated (right angle)**; I said 0 meant "the same".
