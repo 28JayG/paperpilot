@@ -99,6 +99,16 @@ combines it with vector search.
 
 - **cited_source_numbers (Python, step 6).** Passed all 11 tests first try. Good use of `dict.fromkeys(...)` for order-preserving dedupe and the chained comparison `0 < x <= source_count`. Concept: citations `[n]` link a claim to source n; we number the chunks in the prompt, the model writes `[n]`, and this parser reads them back so the UI lists only the sources actually cited, in order, once each, dropping any number the model invented. By the time it runs the AI work is done: it is plain text processing over a finished string.
 
+### Step 6: the /ask endpoint (Server-Sent Events)
+
+- **SSE (Server-Sent Events).** A one-way text stream over one long-lived HTTP response: the server writes small `event:`/`data:` messages as they're ready. Like returning a `ReadableStream` from a Next.js route and writing chunks; simpler than WebSockets because data only flows server->browser. We send three event types: `token` (answer pieces), `sources` (the cited list, once at the end), and `done`/`error`.
+- **FastAPI `StreamingResponse`** with `media_type="text/event-stream"` and a plain generator. Headers `Cache-Control: no-cache` and `X-Accel-Buffering: no` stop proxies from buffering the stream.
+- **DB session lifetime.** `retrieve()` runs inside the route handler while the request's session is open; the streaming generator afterwards touches no database (it works from `RetrievedChunk` dataclasses, not live ORM rows). Doing retrieval inside the generator would risk using a closed session.
+- **Collect-while-streaming.** Each token is both sent to the browser and appended to a buffer; once the stream ends, `"".join(pieces)` is the full answer, which the citation parser reads. Citations can't be parsed mid-stream because `[1]` may arrive split across pieces.
+- **Empty library short-circuit.** No chunks -> send the fixed NO_ANSWER text and never call the LLM (no cost), proven by a test asserting `llm.calls == []`.
+- **Wiring new dependencies.** The LLM provider is built once in the lifespan and shared via `LLMProviderDep`, exactly like the embedder; `create_app` gained an `llm_factory` so tests inject a `FakeLLM`.
+- **Testing a stream.** `TestClient` collects the whole SSE body into `res.text`; a small parser splits it back into `(event, data)` pairs. `FakeLLM` yields canned pieces and records calls, so no model or network is needed.
+
 ### Quiz
 
 1. **Embeddings and cosine similarity** (weak, needs a retry). An embedding turns text into a *vector* (384 numbers), not "chunks of tokens". Cosine similarity compares the *direction* of two vectors (the angle), not a distance between tokens, and it ignores length because direction carries the meaning. **Score 1 = same meaning, 0 = unrelated (right angle)**; I said 0 meant "the same".

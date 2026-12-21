@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import PaperStatus
 
@@ -28,3 +28,7 @@ class PaperDetail(PaperOut):
 
 class ErrorOut(BaseModel):
     detail: str
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)

@@ -49,6 +49,12 @@ class Settings(BaseSettings):
     # If the model declines a request, let Anthropic retry it on a substitute model.
     anthropic_refusal_fallback: bool = True
 
+    # How many chunks to send the LLM (top_k) and how many each search returns before fusion
+    # (candidates). Keep candidates <= 40: pgvector's HNSW search looks at ~40 by default
+    # (see MAX_CANDIDATES in app.retrieval.retriever), so a larger value returns fewer rows.
+    retrieval_top_k: int = Field(default=6, ge=1)
+    retrieval_candidates: int = Field(default=20, ge=1, le=40)
+
     max_upload_mb: int = Field(default=25, ge=1)
     cors_origins: list[str] = ["http://localhost:3000"]
 
@@ -56,6 +62,12 @@ class Settings(BaseSettings):
     def _overlap_smaller_than_chunk(self) -> "Settings":
         if self.chunk_overlap_tokens >= self.chunk_max_tokens:
             raise ValueError("CHUNK_OVERLAP_TOKENS must be smaller than CHUNK_MAX_TOKENS")
+        return self
+
+    @model_validator(mode="after")
+    def _top_k_fits_in_candidates(self) -> "Settings":
+        if self.retrieval_top_k > self.retrieval_candidates:
+            raise ValueError("RETRIEVAL_TOP_K must not exceed RETRIEVAL_CANDIDATES")
         return self
 
     @property

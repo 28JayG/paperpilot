@@ -8,24 +8,30 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 
-from app.api import health, papers
+from app.api import ask, health, papers
 from app.config import Settings, get_settings
 from app.db import get_session_factory
 from app.embeddings import Embedder, build_embedder
 from app.ingest.pipeline import fail_interrupted_ingests
+from app.llm import LLMProvider, build_llm_provider
 
 logger = logging.getLogger("app")
 
 EmbedderFactory = Callable[[Settings], Embedder]
+LLMFactory = Callable[[Settings], LLMProvider]
 
 
-def create_app(embedder_factory: EmbedderFactory = build_embedder) -> FastAPI:
+def create_app(
+    embedder_factory: EmbedderFactory = build_embedder,
+    llm_factory: LLMFactory = build_llm_provider,
+) -> FastAPI:
     settings = get_settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Both calls block (model load, DB I/O), so keep them off the event loop.
         app.state.embedder = await run_in_threadpool(embedder_factory, settings)
+        app.state.llm = llm_factory(settings)
         interrupted = await run_in_threadpool(fail_interrupted_ingests, get_session_factory())
         if interrupted:
             logger.warning("Marked %d interrupted ingest(s) as failed", interrupted)
@@ -40,6 +46,7 @@ def create_app(embedder_factory: EmbedderFactory = build_embedder) -> FastAPI:
     )
     app.include_router(health.router)
     app.include_router(papers.router)
+    app.include_router(ask.router)
     return app
 
 
