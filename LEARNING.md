@@ -114,6 +114,14 @@ combines it with vector search.
 - **Almost entirely reuse.** The literature-review feature needed only a second system prompt (`SUMMARY_SYSTEM_PROMPT`, asking for Themes / Key findings / Disagreements) and a thin endpoint. Retrieval, the provider, SSE streaming, the cited-sources logic and the citation parser were all shared, unchanged.
 - **Refactor to share, not copy.** Pulled the numbered `<sources>` block out of `build_prompt` into `render_sources`, used by both prompts, and pulled the SSE streaming out of the `/ask` handler into `_events` / `_stream`, used by both endpoints. `prompt is None` now signals the empty-library short-circuit for either route. A feature that mostly reuses existing code is a sign the earlier layering (interface for the LLM, pure functions for citations, retrieval returning plain dataclasses) was right.
 
+### Phase 2 quiz
+
+1. **Hybrid search** (correct). Vector search = meaning (misses exact terms like `BERT-large`); text search = exact words (misses synonyms). Each covers the other's blind spot.
+2. **RRF** (correct, one term fixed). Scores live on different scales (kg vs inch), so adding them is meaningless; RRF uses rank positions, and agreement across both lists is a strong signal. **Correction: the lists are chunk *ids*, not tokens** — ids ranked by closeness (vector) / relevance (text). Keep "token" for chunking, "chunk id" for retrieval.
+3. **Query vs embedding** (retry passed). Vector search compares vectors, and the DB can only measure distance between vectors, so the question must be embedded with the same model; raw text has no coordinates. Text search is the opposite (needs words).
+4. **SSE + buffer** (retry passed). SSE = one-way stream, open response, real-time render. Buffer because a `[n]` citation can split across two streamed pieces, so citations are parsed once the full answer is assembled (also needed to build the final source list).
+5. **"Don't guess"** (correct). The no-answer rule lives in the system prompt (the "A") and the LLM follows it; `retrieve()` stays a pure ranking mechanism. Separation of concerns.
+
 ### Quiz
 
 1. **Embeddings and cosine similarity** (weak, needs a retry). An embedding turns text into a *vector* (384 numbers), not "chunks of tokens". Cosine similarity compares the *direction* of two vectors (the angle), not a distance between tokens, and it ignores length because direction carries the meaning. **Score 1 = same meaning, 0 = unrelated (right angle)**; I said 0 meant "the same".
