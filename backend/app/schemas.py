@@ -32,3 +32,7 @@ class ErrorOut(BaseModel):
 
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
+
+
+class SummarizeRequest(BaseModel):
+    topic: str = Field(min_length=1, max_length=200)

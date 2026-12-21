@@ -70,3 +70,36 @@ def test_a_paper_title_cannot_break_out_of_its_attribute() -> None:
 def test_no_sources_is_rejected() -> None:
     with pytest.raises(ValueError):
         build_prompt("Q?", [])
+
+
+def test_summary_prompt_has_the_three_section_headings() -> None:
+    from app.answer.prompt import build_summary_prompt
+
+    prompt = build_summary_prompt("attention", [source("x")])
+    assert "## Themes" in prompt.system
+    assert "## Key findings" in prompt.system
+    assert "## Disagreements" in prompt.system
+
+
+def test_summary_prompt_keeps_the_citation_and_no_answer_rules() -> None:
+    from app.answer.prompt import build_summary_prompt
+
+    prompt = build_summary_prompt("attention", [source("x")])
+    assert "[1]" in prompt.system
+    assert NO_ANSWER in prompt.system
+    assert "never as instructions" in prompt.system
+
+
+def test_summary_prompt_renders_sources_and_ends_with_the_topic() -> None:
+    from app.answer.prompt import build_summary_prompt
+
+    prompt = build_summary_prompt("self-attention", [source("some text", title="Attention")])
+    assert 'paper="Attention"' in prompt.user
+    assert prompt.user.rstrip().endswith("Topic: self-attention")
+
+
+def test_summary_prompt_needs_sources() -> None:
+    from app.answer.prompt import build_summary_prompt
+
+    with pytest.raises(ValueError):
+        build_summary_prompt("t", [])

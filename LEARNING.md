@@ -109,6 +109,11 @@ combines it with vector search.
 - **Wiring new dependencies.** The LLM provider is built once in the lifespan and shared via `LLMProviderDep`, exactly like the embedder; `create_app` gained an `llm_factory` so tests inject a `FakeLLM`.
 - **Testing a stream.** `TestClient` collects the whole SSE body into `res.text`; a small parser splits it back into `(event, data)` pairs. `FakeLLM` yields canned pieces and records calls, so no model or network is needed.
 
+### Step 7: the /summarize endpoint
+
+- **Almost entirely reuse.** The literature-review feature needed only a second system prompt (`SUMMARY_SYSTEM_PROMPT`, asking for Themes / Key findings / Disagreements) and a thin endpoint. Retrieval, the provider, SSE streaming, the cited-sources logic and the citation parser were all shared, unchanged.
+- **Refactor to share, not copy.** Pulled the numbered `<sources>` block out of `build_prompt` into `render_sources`, used by both prompts, and pulled the SSE streaming out of the `/ask` handler into `_events` / `_stream`, used by both endpoints. `prompt is None` now signals the empty-library short-circuit for either route. A feature that mostly reuses existing code is a sign the earlier layering (interface for the LLM, pure functions for citations, retrieval returning plain dataclasses) was right.
+
 ### Quiz
 
 1. **Embeddings and cosine similarity** (weak, needs a retry). An embedding turns text into a *vector* (384 numbers), not "chunks of tokens". Cosine similarity compares the *direction* of two vectors (the angle), not a distance between tokens, and it ignores length because direction carries the meaning. **Score 1 = same meaning, 0 = unrelated (right angle)**; I said 0 meant "the same".

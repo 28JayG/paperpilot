@@ -129,3 +129,30 @@ def test_llm_failure_becomes_an_error_event(db: None) -> None:
 
 def test_blank_question_is_rejected(client: TestClient) -> None:
     assert client.post("/ask", json={"question": ""}).status_code == 422
+
+
+def test_summarize_streams_a_review_with_cited_sources(client: TestClient) -> None:
+    seed_paper("Attention Is All You Need", [(CHUNK_TEXT, 3, 4)])
+    res = client.post("/summarize", json={"topic": "self-attention"})
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/event-stream")
+
+    events = parse_events(res.text)
+    assert tokens(events) == "Transformers use attention [1]."
+    sources = json.loads(next(d for e, d in events if e == "sources"))
+    assert sources[0]["n"] == 1
+    assert sources[0]["paper"] == "Attention Is All You Need"
+    assert events[-1][0] == "done"
+
+
+def test_summarize_empty_library_answers_without_calling_the_model(db: None) -> None:
+    llm = FakeLLM()
+    with make_client(llm) as client:
+        res = client.post("/summarize", json={"topic": "anything"})
+    events = parse_events(res.text)
+    assert "don't contain enough information" in tokens(events)
+    assert llm.calls == []
+
+
+def test_summarize_rejects_a_blank_topic(client: TestClient) -> None:
+    assert client.post("/summarize", json={"topic": ""}).status_code == 422
