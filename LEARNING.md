@@ -89,6 +89,14 @@ combines it with vector search.
 - **reciprocal_rank_fusion (Python).** Passed all 9 tests first run. Two things to carry forward: the docstring got deleted again (it is the contract; replace only the `raise NotImplementedError` line), and the error said "greater than 0" while the code allows `k = 0`, so message and condition disagreed. Say what the check actually enforces ("must not be negative").
 - **Not understanding the problem.** The key idea was that `tokenize` returns *positions* (spans) into the text, not the tokens themselves, so there are two coordinate systems (token numbers and character positions) and `spans` is the bridge between them.
 
+### Step 5b: swapping in a local LLM (Ollama)
+
+- **Why this was a small change.** The LLM already sat behind the `LLMProvider` interface (a `Protocol`, like a TS `interface`). Adding `OllamaProvider` next to `AnthropicProvider` and a `LLM_PROVIDER` env switch meant nothing in retrieval, the prompt or the API had to change. This is the concrete payoff of coding to an interface rather than calling the SDK directly from the pipeline.
+- **Ollama.** A small server that runs a model locally and speaks HTTP (`POST /api/chat`), free and offline. In JS terms it's like a local API route you POST to. Install from ollama.com, then `ollama pull llama3.2` and `ollama serve`.
+- **NDJSON streaming.** Ollama streams newline-delimited JSON: one JSON object per line, the last with `"done": true`. We read it with httpx's `iter_lines()` and `json.loads` each line, like reading a `ReadableStream` line by line. (Anthropic's SDK hides this behind `text_stream`; here we parse the wire format ourselves.)
+- **Testing without a server.** `httpx.MockTransport` lets tests return canned NDJSON (and simulate a refused connection or a 404) with no network and no model, the same trick as injecting a fake client into `AnthropicProvider`.
+- **Defaults changed.** `LLM_PROVIDER` defaults to `ollama` and `LLM_MAX_TOKENS` dropped to 1024, so the whole app (local embeddings + local LLM) runs free out of the box. Switch to Claude later with `LLM_PROVIDER=anthropic` + a key.
+
 ### Quiz
 
 1. **Embeddings and cosine similarity** (weak, needs a retry). An embedding turns text into a *vector* (384 numbers), not "chunks of tokens". Cosine similarity compares the *direction* of two vectors (the angle), not a distance between tokens, and it ignores length because direction carries the meaning. **Score 1 = same meaning, 0 = unrelated (right angle)**; I said 0 meant "the same".

@@ -1,6 +1,7 @@
 """Typed application settings, read from environment variables (and `.env` in development)."""
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field, PostgresDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -29,11 +30,24 @@ class Settings(BaseSettings):
 
     # Read from ANTHROPIC_API_KEY. Optional: without it the SDK falls back to its own credential
     # lookup (e.g. a sign-in made with `ant auth login`). SecretStr keeps it out of logs and repr.
+    # Which LLM backend answers questions. "ollama" runs a model locally for free (no key);
+    # "anthropic" calls the Claude API (needs ANTHROPIC_API_KEY). Swappable via LLM_PROVIDER
+    # because both implement the same LLMProvider interface.
+    llm_provider: Literal["ollama", "anthropic"] = "ollama"
+    llm_max_tokens: int = Field(default=1024, ge=256)
+
+    # --- Local provider (Ollama) ---
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "llama3.2"
+    ollama_timeout_seconds: float = Field(default=120.0, gt=0)
+
+    # --- Anthropic provider (only used when LLM_PROVIDER=anthropic) ---
+    # SecretStr keeps the key out of logs and repr. Optional: without it the SDK falls back to
+    # its own credential lookup (e.g. a sign-in made with `ant auth login`).
     anthropic_api_key: SecretStr | None = None
-    llm_model: str = "claude-opus-5-5"
-    llm_max_tokens: int = Field(default=4096, ge=256)
+    anthropic_model: str = "claude-opus-5-5"
     # If the model declines a request, let Anthropic retry it on a substitute model.
-    llm_refusal_fallback: bool = True
+    anthropic_refusal_fallback: bool = True
 
     max_upload_mb: int = Field(default=25, ge=1)
     cors_origins: list[str] = ["http://localhost:3000"]
