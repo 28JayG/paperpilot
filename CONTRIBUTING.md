@@ -34,6 +34,11 @@ npx tsc --noEmit
 npm run build
 ```
 
+The Playwright end-to-end test (`npm run test:e2e`) needs Postgres up (`docker compose up -d db`)
+and the browser installed once (`npx playwright install chromium`). It boots the stack with the
+`stub` LLM provider, so no Ollama or API key is required. Run it before changing the upload or
+chat flow.
+
 ## Conventions
 
 - **Typed throughout.** Python passes `mypy --strict`; the frontend passes `tsc`. No `any` or

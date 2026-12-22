@@ -139,6 +139,15 @@ combines it with vector search.
 - **Isolation.** The eval ingests into a dedicated `*_eval` database (created fresh and migrated each run, like the test DB), so the dev library's papers can't pollute the results, and runs are reproducible.
 - **Design:** `RetrievedChunk` carries `paper_id`, so hits are matched on paper id, not on the paper's title string — robust to how the title is derived from the PDF.
 
+### Phase 4: end-to-end test (Playwright)
+
+- **What an E2E proves that unit tests can't.** The unit and integration tests check pieces in isolation; the Playwright test drives the real browser against the real stack (upload a PDF -> wait for processing -> ask -> assert a cited, clickable source). It's the only test that exercises the SSE streaming, the citation rendering, and the API<->web wiring together.
+- **A deterministic `stub` LLM provider.** The real answer comes from Ollama (slow, must be installed) or Claude (costs money), and both are non-deterministic - a bad basis for an assertion. So I added a third provider behind the same `LLMProvider` interface, selected with `LLM_PROVIDER=stub`, that streams a fixed answer citing `[1]`. This is the payoff of coding to an interface from day one (TS analogy: swapping a real `fetch` client for a canned one in a test).
+- **Splitting `[1]` across streamed pieces** in the stub deliberately exercises the "collect the whole answer, then parse citations" path - the same reason the SSE endpoint buffers before finding citations.
+- **Playwright starts the servers, not me.** `webServer` in the config boots the API and web dev server and waits for a health URL; `reuseExistingServer` lets a local run reuse ones already up. One gotcha cost a run: **`webServer` starts before `globalSetup`**, so creating the e2e database in `globalSetup` was too late - the API crashed on a missing DB. Fix: create + migrate the DB as part of the API's own `webServer` command (chained with `&&`, which the shell runs on Windows and POSIX alike).
+- **Isolation again.** The E2E uses its own `paperpilot_e2e` database, dropped and recreated each run, so it never touches dev data - same pattern as the test and eval databases.
+- **Not in CI (yet).** The E2E loads the real embedding model to process the upload, which CI skips to stay fast and network-free; it runs locally. Wiring it into CI would mean caching the model download.
+
 ### Quiz
 
 1. **Embeddings and cosine similarity** (weak, needs a retry). An embedding turns text into a *vector* (384 numbers), not "chunks of tokens". Cosine similarity compares the *direction* of two vectors (the angle), not a distance between tokens, and it ignores length because direction carries the meaning. **Score 1 = same meaning, 0 = unrelated (right angle)**; I said 0 meant "the same".

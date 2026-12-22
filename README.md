@@ -92,6 +92,20 @@ uv run ruff check . && uv run mypy app
 ~150 test cases cover chunking, cosine similarity, RRF, vector and full-text search, hybrid
 retrieval, the prompt builder, citation parsing, the LLM providers, and the API endpoints.
 
+### End-to-end (Playwright)
+
+One browser test drives the whole stack — upload a PDF, wait for it to process, ask a question,
+and assert the streamed answer cites a clickable source. It boots the API and web servers itself,
+using the deterministic `stub` LLM provider (`LLM_PROVIDER=stub`) so the run needs neither Ollama
+nor an API key:
+
+```bash
+docker compose up -d db          # Postgres must be running
+cd web
+npx playwright install chromium  # once
+npm run test:e2e
+```
+
 ## Evaluation
 
 Retrieval quality is measured against a small fixed corpus with a known answer for each question,
@@ -110,8 +124,8 @@ reciprocal rank** (how high the correct paper ranks). On the built-in corpus it 
 ## Status
 
 Backend and frontend are feature-complete and verified end to end (upload → ask → cited,
-streamed answer). Still to come: GitHub Actions CI, a Playwright end-to-end test, an architecture
-diagram, and deploy notes.
+streamed answer). Unit and integration tests and the web build run in GitHub Actions CI; a
+Playwright end-to-end test runs locally. Still to come: an architecture diagram and deploy notes.
 
 ## Learning notes
 

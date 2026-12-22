@@ -31,9 +31,10 @@ class Settings(BaseSettings):
     # Read from ANTHROPIC_API_KEY. Optional: without it the SDK falls back to its own credential
     # lookup (e.g. a sign-in made with `ant auth login`). SecretStr keeps it out of logs and repr.
     # Which LLM backend answers questions. "ollama" runs a model locally for free (no key);
-    # "anthropic" calls the Claude API (needs ANTHROPIC_API_KEY). Swappable via LLM_PROVIDER
-    # because both implement the same LLMProvider interface.
-    llm_provider: Literal["ollama", "anthropic"] = "ollama"
+    # "anthropic" calls the Claude API (needs ANTHROPIC_API_KEY); "stub" returns a fixed answer
+    # for tests and offline demos (no network, no model). Swappable via LLM_PROVIDER because all
+    # implement the same LLMProvider interface.
+    llm_provider: Literal["ollama", "anthropic", "stub"] = "ollama"
     llm_max_tokens: int = Field(default=1024, ge=256)
 
     # --- Local provider (Ollama) ---
