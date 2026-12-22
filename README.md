@@ -117,3 +117,12 @@ diagram, and deploy notes.
 
 This was built as a learning project; [LEARNING.md](LEARNING.md) records the concepts,
 trade-offs, and design decisions phase by phase.
+
+## Contributing
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the checks CI
+runs (the same ones you can run locally).
+
+## License
+
+[MIT](LICENSE) © Jay Gandhi
