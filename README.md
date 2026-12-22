@@ -92,11 +92,26 @@ uv run ruff check . && uv run mypy app
 ~150 test cases cover chunking, cosine similarity, RRF, vector and full-text search, hybrid
 retrieval, the prompt builder, citation parsing, the LLM providers, and the API endpoints.
 
+## Evaluation
+
+Retrieval quality is measured against a small fixed corpus with a known answer for each question,
+so changes to chunking or search can be judged by a number rather than a guess:
+
+```bash
+cd backend
+uv run python -m eval.run            # ingests the corpus into an isolated *_eval DB, then scores
+uv run python -m eval.run --top-k 1  # stricter: only the single top chunk counts
+```
+
+It reports **hit rate** (how often the correct paper appears in the top-k results) and **mean
+reciprocal rank** (how high the correct paper ranks). On the built-in corpus it currently scores
+90% hit rate at top-1 and 100% at top-3 (MRR 0.95).
+
 ## Status
 
 Backend and frontend are feature-complete and verified end to end (upload → ask → cited,
-streamed answer). Still to come: GitHub Actions CI, a Playwright end-to-end test, a retrieval
-evaluation script, an architecture diagram, and deploy notes.
+streamed answer). Still to come: GitHub Actions CI, a Playwright end-to-end test, an architecture
+diagram, and deploy notes.
 
 ## Learning notes
 

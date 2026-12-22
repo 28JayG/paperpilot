@@ -130,6 +130,15 @@ combines it with vector search.
 - **Accessibility.** The transcript is `role="log"` with `aria-live="polite"` so a screen reader announces streamed answers; citations are real `<button>`s with `aria-label`; the composer has a labelled textarea and Enter/Shift+Enter handling; a skip-to-content link and visible focus rings throughout.
 - **Why no EventSource reconnect logic.** EventSource auto-reconnects; our fetch reader doesn't. For a one-shot answer stream that's correct — a dropped connection should surface as an error, not silently restart and replay tokens.
 
+### Phase 4: evaluation (retrieval quality)
+
+- **Why measure retrieval.** The generation step can only be as good as the chunks it is given, so the honest question for a RAG system is "does search surface the right source?" The eval answers that with a number instead of a vibe, so a change to chunking, the embedding model, or the fusion can be judged objectively.
+- **Hit rate (recall@k).** For each question we know which paper should answer it. A retrieval is a "hit" if a chunk from that paper appears in the top-k results. Hit rate = hits / questions. It cares only about *whether* the right source was found, not where it ranked.
+- **MRR (mean reciprocal rank).** The average of 1/rank of the first correct result (0 if missed). It rewards ranking the right source *higher*: rank 1 scores 1.0, rank 2 scores 0.5. Hit rate and MRR together tell you both "did we find it" and "how near the top".
+- **Pick k to match reality.** With only 3 short papers (~6 chunks total), top_k=6 returns almost the whole corpus, so it scores 100% trivially — a meaningless number. recall@1 (90%) is the discriminating measure here. Always report the eval at a k the retriever actually has to choose within.
+- **Isolation.** The eval ingests into a dedicated `*_eval` database (created fresh and migrated each run, like the test DB), so the dev library's papers can't pollute the results, and runs are reproducible.
+- **Design:** `RetrievedChunk` carries `paper_id`, so hits are matched on paper id, not on the paper's title string — robust to how the title is derived from the PDF.
+
 ### Quiz
 
 1. **Embeddings and cosine similarity** (weak, needs a retry). An embedding turns text into a *vector* (384 numbers), not "chunks of tokens". Cosine similarity compares the *direction* of two vectors (the angle), not a distance between tokens, and it ignores length because direction carries the meaning. **Score 1 = same meaning, 0 = unrelated (right angle)**; I said 0 meant "the same".

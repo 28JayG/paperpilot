@@ -54,6 +54,7 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "ANN"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["ANN"]
 "alembic/**" = ["ANN"]
+"eval/corpus.py" = ["E501"]  # prose fixtures: readable paragraphs, not wrapped at 100 cols
 
 [tool.mypy]
 python_version = "3.12"
