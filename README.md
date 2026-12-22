@@ -36,6 +36,73 @@ streaming chat, clickable citations with a source side panel; accessible (ARIA l
 labelled controls, keyboard navigation, focus states).
 
 **Infra** — docker-compose (Postgres today; API/web images land with the deploy work).
+GitHub Actions CI (lint, types, tests, web build). See [Deployment](#deployment) for hosting notes.
+
+## Architecture
+
+Two flows share one datastore. **Ingestion** turns a PDF into embedded, indexed chunks.
+**Querying** turns a question into a cited, streamed answer.
+
+```mermaid
+flowchart TD
+  subgraph Web["Web — Next.js (App Router)"]
+    LIB["Library page<br/>upload + live status"]
+    CHAT["Chat page<br/>streaming + citations"]
+  end
+
+  subgraph API["API — FastAPI"]
+    UP["POST /papers"]
+    ASK["POST /ask · /summarize<br/>(SSE stream)"]
+    ING["Ingest pipeline<br/>extract → chunk → embed"]
+    RET["Hybrid retrieval<br/>vector + full-text → RRF"]
+  end
+
+  EMB[["Embedder<br/>bge-small-en-v1.5"]]
+  LLM[["LLM provider<br/>Ollama · Claude · stub"]]
+  DB[("Postgres + pgvector<br/>papers · chunks<br/>HNSW + full-text")]
+
+  LIB -->|PDF| UP --> ING
+  ING --> EMB
+  ING -->|chunks + embeddings| DB
+
+  CHAT -->|question| ASK --> RET
+  RET -->|query embedding| EMB
+  RET -->|search| DB
+  RET -->|top-k chunks| ASK
+  ASK -->|prompt + sources| LLM
+  LLM -->|streamed tokens| CHAT
+  ASK -->|cited sources| CHAT
+```
+
+### Design trade-offs
+
+- **Local embeddings (`bge-small`) over an embedding API** — free, offline, and reproducible, at
+  some cost in recall versus larger models. It sits behind an `Embedder` interface, so swapping in
+  a hosted model is a one-file change.
+- **Hybrid retrieval (vector + full-text + RRF) over vector-only** — dense search misses exact
+  terms (names, acronyms, symbols) that keyword search nails, and vice-versa. Reciprocal Rank
+  Fusion merges the two rankings without having to normalize their very different score scales.
+- **pgvector in Postgres over a dedicated vector database** — one datastore for rows, vectors, and
+  full-text keeps the system transactional and simple to operate. HNSW makes search approximate (a
+  recall-for-speed trade), which is the right call at this scale.
+- **SSE over WebSockets** — answers only stream one way (server → client), so SSE is the simpler
+  fit. The frontend uses `fetch` + `ReadableStream` rather than `EventSource` because the request
+  is a `POST` with a JSON body.
+- **Buffer the full answer before resolving citations** — a `[1]` marker can split across streamed
+  token pieces, so the source list is computed once the stream completes, not mid-flight.
+- **An LLM provider interface (Ollama · Claude · stub)** — the endpoints depend on an interface,
+  not a vendor. The deterministic `stub` provider is what makes the end-to-end test possible
+  without a model or a key.
+
+### What I'd do next
+
+- Add a **cross-encoder reranker** over the fused top-k before generation for sharper ordering.
+- Move ingestion to a **real job queue** (it currently runs in-process) so large PDFs and bursts
+  don't tie up the API.
+- Expand evaluation beyond retrieval to **answer faithfulness** (is each cited claim supported?).
+- **Auth and per-user libraries**, plus delete / re-index in the UI.
+- **OCR** for scanned PDFs, and chunk de-duplication across papers.
+- **Observability** — request tracing and token/cost metrics per query.
 
 ## Run it locally
 
@@ -121,11 +188,18 @@ It reports **hit rate** (how often the correct paper appears in the top-k result
 reciprocal rank** (how high the correct paper ranks). On the built-in corpus it currently scores
 90% hit rate at top-1 and 100% at top-3 (MRR 0.95).
 
+## Deployment
+
+The web app deploys to **Vercel** and the API + database to **Render or Fly.io**. Full
+step-by-step notes — environment variables, migrations, the pgvector requirement, CORS, and the
+LLM choice in production — are in **[docs/DEPLOY.md](docs/DEPLOY.md)**.
+
 ## Status
 
 Backend and frontend are feature-complete and verified end to end (upload → ask → cited,
 streamed answer). Unit and integration tests and the web build run in GitHub Actions CI; a
-Playwright end-to-end test runs locally. Still to come: an architecture diagram and deploy notes.
+Playwright end-to-end test runs locally. Architecture, design trade-offs, and deployment notes are
+documented above and in `docs/`.
 
 ## Learning notes
 
